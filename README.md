@@ -1,76 +1,99 @@
-# Student Record Management System
+# LedgerKV
 
-A C++ student record management system built around a custom dynamic array. The
-project supports CSV import, record management, sorting, searching, validation,
-and performance measurement without using STL containers.
+LedgerKV is a small persistent key-value store written in C++20. It focuses on the parts of
+storage software that are easy to overlook in a basic CRUD project: concurrent access, recovery
+after restart, expiring records, data validation, and controlling the growth of an append-only log.
 
-## Features
+## What it demonstrates
 
-- Add and delete student records
-- Search by student ID or full name
-- Sort records by CGPA in ascending or descending order
-- Perform binary search by student ID after sorting
-- Load and validate records from CSV files
-- Reject duplicate IDs, invalid CGPA values, malformed rows, and incorrect data types
-- Measure execution time and estimate memory usage across datasets of up to 30,000 records
+- Thread-safe reads and writes with `std::shared_mutex`
+- Write-ahead logging before in-memory updates
+- Recovery from valid records after a truncated WAL tail
+- FNV-1a checksums for detecting damaged records
+- Optional TTL values and background expiration
+- WAL compaction without losing the latest value for each key
+- CMake, CTest, warning-enabled builds, GitHub Actions, and a repeatable benchmark
 
-## Data Structures and Algorithms
-
-| Component | Implementation | Complexity |
-| --- | --- | --- |
-| Storage | Dynamic array implemented from scratch | Amortised O(1) resize |
-| CGPA sorting | Merge sort | O(n log n) time, O(n) space |
-| ID/name search | Linear search | O(n) time, O(1) space |
-| Student ID search | Binary search after ID sorting | O(log n) time, O(1) space |
-
-## Technologies
-
-- C++11
-- Visual Studio Code
-- g++ or clang++
-- C++ `chrono` for performance measurement
-
-## My Contribution
-
-This was an academic team project. I was responsible for the array-based module,
-including the custom dynamic array, record operations, merge sort, linear and
-binary search, CSV parsing and validation, edge-case checks, and performance
-measurement.
-
-## Project Structure
+## Design
 
 ```text
-.
-├── main.cpp                  # Demonstration, edge-case checks, and performance tests
-├── Student.h                 # Student model
-├── StudentArray.h/.cpp       # Dynamic array and record operations
-├── CSVReader.h/.cpp          # CSV parsing and validation
-├── Member2_PerfRecord.txt    # Generated performance results
-└── datasets/                 # Test datasets containing 500 to 30,000 records
+CLI / application
+       |
+       v
+  Store API ------ shared lock ------> in-memory hash index
+       |
+       +---------- exclusive lock ---> PUT / DELETE
+                                          |
+                                          v
+                                  append and flush WAL
 ```
 
-## Build and Run
+A mutation is appended to the WAL before the hash index changes. On startup, LedgerKV scans the
+log and replays valid records. An incomplete final record is ignored because it can be left behind
+if a process stops during a write. Complete records with an invalid header or checksum are reported
+as corruption instead of being silently accepted.
 
-From the project directory, compile with:
+Each WAL record contains:
+
+```text
+magic | operation | key size | value size | expiry | checksum | key | value
+```
+
+## Build
+
+With CMake:
 
 ```bash
-g++ -std=c++11 -Wall -Wextra -pedantic main.cpp StudentArray.cpp CSVReader.cpp -o student_record_system
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+ctest --test-dir build --output-on-failure
 ```
 
-Run the program:
+On a machine without CMake:
 
 ```bash
-./student_record_system
+make
+make test
 ```
 
-The program runs edge-case checks, demonstrates record operations, evaluates the
-four included datasets, and writes timing results to `Member2_PerfRecord.txt`.
+## Try the CLI
 
-## Validation Covered
+```bash
+./build/ledgerkv demo.wal
+```
 
-- Empty structure searches and deletions
-- Duplicate student IDs
-- Missing or malformed CSV fields
-- Invalid year and CGPA values
-- Empty and unavailable CSV files
-- Unexpected extra CSV columns
+Example session:
+
+```text
+> put user:42 Wang Xin
+OK
+> get user:42
+Wang Xin
+> putttl session:abc 5000 active
+OK
+> stats
+keys=2 writes=2 deletes=0 expired=0 recovered=0
+> compact
+OK
+```
+
+## Tests and benchmark
+
+The test executable covers normal CRUD operations, restart recovery, TTL expiration, compaction,
+input validation, and concurrent writers.
+
+```bash
+make test
+make benchmark
+./build/ledgerkv_benchmark 8 5000
+```
+
+Benchmark numbers depend heavily on storage hardware because every write is flushed to the WAL.
+The executable prints its workload and measured throughput so results can be compared honestly.
+
+## Possible next steps
+
+- Add a TCP line protocol and a small client
+- Group multiple writes into a single durable batch
+- Introduce snapshots for faster recovery of large datasets
+- Compare one global lock with a sharded hash index
