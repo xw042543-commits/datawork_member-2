@@ -31,7 +31,7 @@ bool CSVReader::parseStudentLine(const string& line, Student& student)
 
     while (getline(ss, token, ','))
     {
-        if (count >= 6) return false; // extra comma / extra column
+        if (count >= 6) return false;
         fields[count] = trim(token);
         count++;
     }

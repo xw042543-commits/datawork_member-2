@@ -17,7 +17,6 @@ private:
     double cgpa;
 
 public:
-    // Default Constructor
     Student()
     {
         studentID = "";
@@ -27,7 +26,6 @@ public:
         cgpa = 0.0;
     }
 
-    // Parameterized Constructor
     Student(const string& id,
             const string& name,
             const string& prog,
@@ -41,21 +39,18 @@ public:
     {
     }
 
-    // Getters
     string getStudentID() const { return studentID; }
     string getFullName() const { return fullName; }
     string getProgramme() const { return programme; }
     int getYearOfStudy() const { return yearOfStudy; }
     double getCGPA() const { return cgpa; }
 
-    // Setters
     void setStudentID(const string& id) { studentID = id; }
     void setFullName(const string& name) { fullName = name; }
     void setProgramme(const string& prog) { programme = prog; }
     void setYearOfStudy(int year) { yearOfStudy = year; }
     void setCGPA(double gpa) { cgpa = gpa; }
 
-    // Display Student Information
     void display() const
     {
         cout << left
